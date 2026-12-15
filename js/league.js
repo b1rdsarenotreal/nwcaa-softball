@@ -1,17 +1,17 @@
 // League (dynasty) lifecycle: creating the league, saving results,
 // simulating, adding teams and conferences, and rolling into new seasons.
 
-import { DEFAULT_LOGOS, AAU_LOGO_SET } from './logo-import.js?v=20261214164223';
-import { START_YEAR, CONFERENCES, CONF_LOGO_LINKS, COACHES, SIDES, sideOf, conferencesFor, seedTeams, makeTeam, fillSite } from './data.js?v=20261214164223';
-import { foundingChanges, foundingStamp, playsHere } from './founding.js?v=20261214164223';
-import { generateSchedule, blankGame, DAY_ORDER, DEFAULT_REG_WEEKS, confWeeksFor, confRounds, confSeriesCounts } from './schedule.js?v=20261214164223';
-import { simulateGame, estimateHitsErrors, gameRules, OVR_WEIGHTS } from './sim.js?v=20261214164223';
-import { generatePoll, releaseDuePolls } from './polls.js?v=20261214164223';
-import { replayRatings, ensureBase } from './ratings.js?v=20261214164223';
-import { progress, lockField, postWeeks, allEvents, regWeeksOf, DEFAULT_NCAA, pickConfHosts, postseasonFinish, citySiteNames, wsTeams } from './postseason.js?v=20261214164223';
-import { isFinal, records, INDEPENDENT } from './standings.js?v=20261214164223';
-import { rng, normal, clamp, hashStr } from './util.js?v=20261214164223';
-import { legacyUnits, recruitingPlan, applyPlan, pipeline, lastYear, unitValue, starsFromRank } from './recruiting.js?v=20261214164223';
+import { DEFAULT_LOGOS, AAU_LOGO_SET } from './logo-import.js?v=20261214175700';
+import { START_YEAR, CONFERENCES, CONF_LOGO_LINKS, COACHES, SIDES, sideOf, conferencesFor, seedTeams, makeTeam, fillSite } from './data.js?v=20261214175700';
+import { foundingChanges, foundingStamp, playsHere } from './founding.js?v=20261214175700';
+import { generateSchedule, blankGame, DAY_ORDER, DEFAULT_REG_WEEKS, confWeeksFor, confRounds, confSeriesCounts } from './schedule.js?v=20261214175700';
+import { simulateGame, estimateHitsErrors, gameRules, OVR_WEIGHTS } from './sim.js?v=20261214175700';
+import { generatePoll, releaseDuePolls } from './polls.js?v=20261214175700';
+import { replayRatings, ensureBase } from './ratings.js?v=20261214175700';
+import { progress, lockField, postWeeks, allEvents, regWeeksOf, DEFAULT_NCAA, pickConfHosts, postseasonFinish, citySiteNames, wsTeams } from './postseason.js?v=20261214175700';
+import { isFinal, records, INDEPENDENT } from './standings.js?v=20261214175700';
+import { rng, normal, clamp, hashStr } from './util.js?v=20261214175700';
+import { legacyUnits, recruitingPlan, applyPlan, pipeline, lastYear, unitValue, starsFromRank } from './recruiting.js?v=20261214175700';
 
 export const SCHEMA_VERSION = 4;
 
@@ -24,7 +24,7 @@ export const SCHEMA_VERSION = 4;
 // midweek game every week (mostly one on Tuesday, sometimes Tuesday and
 // Wednesday, never a doubleheader), the College World Series.
 const SIDE_SETTINGS = {
-  softball: { wsFormat: 'wcws', innings: 7, runRule: true, tiebreaker: true, mcwsName: "Women's College World Series", mcwsVenue: 'Devon Park', mcwsCity: 'Oklahoma City, Okla.', regWeeks: 13, midweek: 'mixed', midweekFreq: 'half', tourneyWeeks: 3, tourneyShare: 1.5, nonConfSeriesGames: 3, midweekStart: 4, confHomeAwayMax: 5 },
+  softball: { wsFormat: 'wcws', innings: 7, runRule: true, tiebreaker: true, mcwsName: "Women's College World Series", mcwsVenue: 'Devon Park', mcwsCity: 'Oklahoma City, Okla.', regWeeks: 13, midweek: 'mixed', midweekFreq: 'half', tourneyWeeks: 'conf', tourneyShare: 'all', nonConfSeriesGames: 3, midweekStart: 4, confHomeAwayMax: 5 },
   baseball: { wsFormat: 'mcws', innings: 9, runRule: true, runRuleRuns: 10, runRuleAfter: 7, tiebreaker: false, mcwsName: 'College World Series', mcwsVenue: 'Charles Schwab Field', mcwsCity: 'Omaha, Neb.', startWeeksLater: 2, regWeeks: 13, midweek: 'mostly-single', midweekFreq: 'most', tourneyWeeks: 2, tourneyShare: 0.35, nonConfSeriesGames: 4, midweekStart: 2, confHomeAwayMax: 5 },
 };
 function baseSettings(side = 'softball') {
@@ -822,6 +822,19 @@ export function migrateLeague(league) {
     const se = league.seasons?.[league.currentYear];
     if (se?.settings?.nonConfSeriesGames === 4 && !se.games.some(g => g.type === 'regular' && isFinal(g)) && !league.draft) rebuildSchedule(se, league.seasons[se.year - 1] || null);
     league.ncSeriesVersion = 2; league.migrated = true;
+  }
+  // Tournaments every week before conference play, with every team in one
+  // (the owner's rule, Dec. 2026): a season still on the old defaults (weeks
+  // 1–3, about one and a half each) and with no game played gets them and a
+  // new schedule; played seasons keep theirs.
+  if ((league.tourneyVersion || 0) < 1) {
+    for (const se of Object.values(league.seasons || {})) {
+      if (se?.settings?.tourneyWeeks !== 3 || se.settings.tourneyShare !== 1.5 || league.side === 'baseball') continue;
+      if (se.games.some(g => g.type === 'regular' && isFinal(g))) continue;
+      se.settings.tourneyWeeks = 'conf'; se.settings.tourneyShare = 'all';
+      if (se.year === league.currentYear && !league.draft) rebuildSchedule(se, league.seasons[se.year - 1] || null);
+    }
+    league.tourneyVersion = 1; league.migrated = true;
   }
   // Conferences of 5 or fewer play a home-and-away 3-game series with each
   // rival (the owner's rule, Nov. 2026): a current season with no game played

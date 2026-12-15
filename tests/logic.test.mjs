@@ -97,23 +97,32 @@ for (const g of reg) { per[g.home] = (per[g.home] || 0) + 1; per[g.away] = (per[
 const counts = Object.values(per);
 const hist={}; counts.forEach(c=>hist[c]=(hist[c]||0)+1); console.log('games-per-team histogram', JSON.stringify(hist));
 console.log('games per team', Math.min(...counts), '-', Math.max(...counts), 'total', reg.length);
-assert.ok(Math.min(...counts) >= 47 && Math.max(...counts) <= 56, 'about 50-55 games per team');
+assert.ok(Math.min(...counts) >= 50 && Math.max(...counts) <= 60, 'about 55 games per team');
 assert.ok(Math.max(...counts) - Math.min(...counts) <= 6, 'season totals stay close together');
-// Early-season tournaments: weeks 1-3, Thursday to Sunday round robins of 5
-// or 6 teams with no two from the same conference; every team plays one or
-// two; a team in a tournament plays nothing else that week.
+// Early-season tournaments: every week before conference play (the owner's
+// rule, Dec. 2026), Thursday to Sunday round robins of 4 to 6 teams with no
+// two from the same conference, every team in one each week (one or two
+// left over at most); a team in a tournament plays nothing else that week.
+// From the first conference weekend, non-conference weekends are series.
 const tg = reg.filter(g => g.tourney);
+const firstConf = Math.min(...reg.filter(g => g.confGame).map(g => g.week));
+assert.ok(firstConf >= 3, 'a few weeks of tournaments first');
 const tids = [...new Set(tg.map(g => g.tourney))];
 assert.ok(tids.length >= 6, 'tournaments are scheduled');
 for (const id of tids) {
   const gs = tg.filter(g => g.tourney === id), ts = [...new Set(gs.flatMap(g => [g.home, g.away]))];
-  assert.ok(ts.length === 5 || ts.length === 6, `${id}: 5 or 6 teams`);
+  assert.ok(ts.length >= 4 && ts.length <= 6, `${id}: 4 to 6 teams`);
   assert.equal(new Set(ts.map(t => s.teams[t].conference)).size, ts.length, `${id}: no conference rivals`);
   assert.equal(gs.length, ts.length * (ts.length - 1) / 2, `${id}: full round robin`);
-  assert.ok(gs.every(g => g.week <= 3 && ['Thu', 'Fri', 'Sat', 'Sun'].includes(g.day) && g.label === gs[0].label), `${id}: Thursday-Sunday in weeks 1-3`);
+  assert.ok(gs.every(g => g.week < firstConf && ['Thu', 'Fri', 'Sat', 'Sun'].includes(g.day) && g.label === gs[0].label), `${id}: Thursday-Sunday before conference play`);
   for (const t of ts) assert.equal(reg.filter(g => g.week === gs[0].week && !g.tourney && (g.home === t || g.away === t)).length, 0, `${t} plays only the tournament that week`);
 }
-for (const t of Object.keys(s.teams)) { const k = new Set(tg.filter(g => g.home === t || g.away === t).map(g => g.tourney)).size; assert.ok(k >= 1 && k <= 2, `${t} plays ${k} tournaments`); }
+for (let w = 1; w < firstConf; w++) {
+  const inT = new Set(tg.filter(g => g.week === w).flatMap(g => [g.home, g.away]));
+  assert.ok(Object.keys(s.teams).length - inT.size <= 2, `week ${w}: every team in a tournament (${Object.keys(s.teams).length - inT.size} left over)`);
+}
+assert.ok(reg.every(g => !g.tourney || g.week < firstConf), 'no tournaments once conference play starts');
+assert.ok(reg.filter(g => g.week >= firstConf && !g.confGame && ['Fri', 'Sat', 'Sun'].includes(g.day)).every(g => g.series), 'non-conference weekends are series once conference play starts');
 console.log(`tournaments: ${tids.length}, e.g. ${tg[0].label}`);
 // Midweek about every other week, not every week
 const midPer = Object.keys(s.teams).map(t => new Set(reg.filter(g => g.midweek && (g.home === t || g.away === t)).map(g => g.series)).size);

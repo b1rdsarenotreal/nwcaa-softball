@@ -12,18 +12,24 @@
 // When `prev` (last season) is given, conference opponents who met last year
 // swap home and away.
 //
-// Early-season tournaments: in the first weeks (3 by default, a setting),
-// some teams play a Thursday-to-Sunday round robin instead of a weekend
-// series: 5 or 6 teams, never two from the same conference, 4 or 5 games
-// each, hosted by one of them. Every team plays one or two of them.
+// Early-season tournaments: in the first weeks (a setting), teams play a
+// Thursday-to-Sunday round robin instead of a weekend series: 5 or 6 teams,
+// never two from the same conference, 4 or 5 games each, hosted by one of
+// them. NWCAA softball's default (the owner's rule, Dec. 2026): every week
+// before conference play begins (`tourneyWeeks` 'conf'), with every team in
+// one each week (`tourneyShare` 'all': `everyoneEvents`, nearby teams
+// around hosts spread over the map, few repeat opponents); from the first
+// conference weekend on, a team without a conference series plays a
+// non-conference series. The older settings (1 to 4 weeks, a share of the
+// teams playing one or two) still work.
 // Midweek sets come about every other week (a setting; or every week), with
 // teams that played fewer weekend games getting a few more so season totals
 // stay close together.
 
-import { isIndependent } from './standings.js?v=20261214164223';
-import { cityPoint, miles } from './geo.js?v=20261214164223';
-import { rng, shuffle, hashStr } from './util.js?v=20261214164223';
-import { spreadConfHomes } from './homeaway.js?v=20261214164223';
+import { isIndependent } from './standings.js?v=20261214175700';
+import { cityPoint, miles } from './geo.js?v=20261214175700';
+import { rng, shuffle, hashStr } from './util.js?v=20261214175700';
+import { spreadConfHomes } from './homeaway.js?v=20261214175700';
 
 export const DEFAULT_REG_WEEKS = 12;
 export const DEFAULT_MIDWEEK_START = 4;
@@ -31,6 +37,9 @@ export const DEFAULT_TOURNEY_WEEKS = 3;
 export const MIDWEEK_FREQ = { half: 'About every other week', most: 'About two weeks in three', every: 'Every week' };
 // Share of midweeks a team plays under each frequency ('every' is all of them).
 export const MIDWEEK_SHARE = { half: 0.6, most: 0.65, every: 1 };
+// Tournament weeks for a season: a number, or 'conf' (every week before the
+// first conference weekend).
+export const DEFAULT_TOURNEY_SHARE = 'all';
 const TOURNEY_NAMES = ['Classic', 'Invitational', 'Challenge', 'Showcase', 'Kickoff', 'Tournament'];
 export const MIDWEEK = { single: 'One game on Tuesday', doubleheader: 'Tuesday doubleheader', split: 'Tuesday and Wednesday', mixed: 'Mix of both', 'mostly-single': 'Mostly one game, sometimes Tuesday and Wednesday (no doubleheaders)' };
 // Share of midweeks that are a Tuesday–Wednesday pair under 'mostly-single'.
@@ -187,6 +196,74 @@ function swapFriendlyRounds(list, draw, lastHostOf, r) {
 }
 
 // Circle-method round robin. Returns rounds of [a, b] pairs (null = bye).
+// Every free team in an event this week (`tourneyShare` 'all'): events of 5
+// or 6 (4 or fewer only when the teams don't divide), never two teams from
+// one conference. Events are drawn around seeds spread over the map, then
+// teams move and trade places while it cuts the cost: miles to the host
+// (the member the others reach most easily, a hosting already this season
+// counting 800 miles), 2,500 for each pair that already met this season,
+// and small events. Returns [{ host, teams }]; a team that can't be placed
+// is left out (it plays a series).
+export function everyoneEvents(free, teams, met, hostCount, r) {
+  const N = free.length;
+  if (N < 4) return [];
+  const confSize = {};
+  for (const n of free) confSize[teams[n].conference] = (confSize[teams[n].conference] || 0) + 1;
+  const maxConf = Math.max(...Object.entries(confSize).map(([c, k]) => (isIndependent(c) ? 1 : k)));
+  const E = Math.max(Math.ceil(N / 6), Math.min(maxConf, Math.floor(N / 4)));
+  const pt = Object.fromEntries(free.map(n => [n, cityPoint(teams[n].city)]));
+  const dist = (a, b) => (a === b ? 0 : pt[a] && pt[b] ? miles(pt[a], pt[b]) : 600);
+  const REPEAT = 2500, LEFT = 6000, HOSTED = 800;
+  const small = Math.floor(N / E); // the smallest an event needs to be
+  const hostOf = ev => {
+    let best = ev[0], bc = Infinity;
+    for (const h of ev) { const c = ev.reduce((a, x) => a + dist(x, h), 0) + HOSTED * (hostCount[h] || 0); if (c < bc) { bc = c; best = h; } }
+    return [best, bc];
+  };
+  const evCost = ev => {
+    if (!ev.length) return 0;
+    if (ev.length > 6) return Infinity;
+    let c = hostOf(ev)[1];
+    for (let i = 0; i < ev.length; i++) for (let j = i + 1; j < ev.length; j++) {
+      if (rival(teams, ev[i], ev[j])) return Infinity;
+      if (met.has(key(ev[i], ev[j]))) c += REPEAT;
+    }
+    return c + Math.max(0, small - ev.length) * 3000;
+  };
+  // Seeds spread over the map; each team to the nearest seed's event with room.
+  const order = shuffle(free, r);
+  const seeds = [order[0]];
+  while (seeds.length < E) seeds.push(order.filter(n => !seeds.includes(n)).reduce((x, y) => (Math.min(...seeds.map(h => dist(y, h))) > Math.min(...seeds.map(h => dist(x, h))) ? y : x)));
+  const evs = seeds.map(h => [h]), left = [];
+  const rest = order.filter(n => !seeds.includes(n)).sort((a, b) => (confSize[teams[b].conference] || 0) - (confSize[teams[a].conference] || 0));
+  for (const n of rest) {
+    let best = -1, bc = Infinity;
+    evs.forEach((ev, i) => { if (ev.length < 6 && !ev.some(x => rival(teams, x, n))) { const c = dist(n, ev[0]) + (ev.length >= Math.ceil(N / E) ? 1500 : 0); if (c < bc) { bc = c; best = i; } } });
+    if (best < 0) left.push(n); else evs[best].push(n);
+  }
+  // Moves and trades (the unplaced count as a list of their own).
+  const lists = [...evs, left];
+  const cost = i => (i === E ? lists[E].length * LEFT : evCost(lists[i]));
+  for (let it = 0; it < 12000; it++) {
+    const i = Math.floor(r() * (E + 1)), j = Math.floor(r() * (E + 1));
+    if (i === j || !lists[i].length) continue;
+    const a = Math.floor(r() * lists[i].length), x = lists[i][a];
+    const before = cost(i) + cost(j);
+    const li = lists[i], lj = lists[j];
+    if (r() < 0.5 || !lj.length) { // move
+      lists[i] = li.filter((_, k) => k !== a); lists[j] = [...lj, x];
+    } else { // trade
+      const b = Math.floor(r() * lj.length), y = lj[b];
+      lists[i] = li.map((v, k) => (k === a ? y : v)); lists[j] = lj.map((v, k) => (k === b ? x : v));
+    }
+    if (!(cost(i) + cost(j) < before)) { lists[i] = li; lists[j] = lj; }
+  }
+  return lists.slice(0, E).filter(ev => ev.length >= 3 && evCost(ev) < Infinity).map(ev => {
+    const host = hostOf(ev)[0];
+    return { host, teams: [host, ...ev.filter(x => x !== host)] };
+  });
+}
+
 export function roundRobin(teams, r) {
   const list = shuffle(teams, r);
   if (list.length % 2) list.push(null);
@@ -373,13 +450,15 @@ function drawSchedule(season, seed, prev) {
   confStart = Math.min(Infinity, ...Object.keys(weekPairs).map(Number));
 
   // ---- early-season tournaments: who plays in which week ----
-  const TW = Math.max(0, Math.min(season.settings?.tourneyWeeks ?? DEFAULT_TOURNEY_WEEKS, REG));
+  const twSet = season.settings?.tourneyWeeks ?? DEFAULT_TOURNEY_WEEKS;
+  const TW = Math.max(0, Math.min(twSet === 'conf' ? (Number.isFinite(confStart) ? confStart - 1 : REG) : twSet, REG));
+  const everyone = (season.settings?.tourneyShare ?? DEFAULT_TOURNEY_SHARE) === 'all';
   const confBusy = w => new Set((weekPairs[w] || []).flatMap(([a, b]) => [a, b]));
   const tCount = Object.fromEntries(names.map(n => [n, 0]));
   // Tournaments per team (a setting): 1.5 means everyone plays one and about
   // half play two (softball); 0.35 means about a third of the teams play one
   // and the rest play weekend series (baseball).
-  const share = Math.max(0, season.settings?.tourneyShare ?? 1.5);
+  const share = everyone ? 1 : Math.max(0, season.settings?.tourneyShare ?? 1.5);
   const order = shuffle(names, r);
   const chosen = new Set(order.slice(0, Math.round(names.length * Math.min(1, share))));
   const second = new Set(order.slice(0, Math.round(names.length * Math.max(0, share - 1))));
@@ -387,6 +466,7 @@ function drawSchedule(season, seed, prev) {
   let tNo = 1;
   const tourneyWeek = (week, free) => {
     if (week > TW) return [];
+    if (everyone) return playEvents(week, everyoneEvents(free, teams, metSeries, hostCount, r));
     const left = TW - week + 1;
     const want = n => chosen.has(n) && tCount[n] < (second.has(n) ? 2 : 1);
     // Teams that still need a first tournament and are running out of weeks go first.
@@ -423,10 +503,13 @@ function drawSchedule(season, seed, prev) {
     for (let e = 0; e < E; e++) { const ev = []; pickFrom(ev, 5); if (ev.length < 5) { ev.forEach(n => used.delete(n)); break; } events.push(ev); }
     // Sixth teams where there's room, starting with teams that haven't played one.
     for (const ev of events) if (wanting.some(n => !used.has(n) && tCount[n] === 0 && !ev.some(x => rival(teams, x, n))) || r() < 0.6) pickFrom(ev, 6);
-    const out = [];
-    for (const ev of events) out.push(ev);
-    for (const ev of out) {
-      const host = [...ev].sort((a, b) => homeCount[a] - homeCount[b] || (r() - 0.5))[0];
+    return playEvents(week, events.map(ev => ({ host: [...ev].sort((a, b) => homeCount[a] - homeCount[b] || (r() - 0.5))[0], teams: ev })));
+  };
+  // Each event's round robin, Thursday to Sunday at the host's field.
+  const hostCount = Object.fromEntries(names.map(n => [n, 0]));
+  const playEvents = (week, list) => {
+    for (const { host, teams: ev } of list) {
+      hostCount[host]++;
       const id = `${season.year}-t${tNo++}`;
       const name = `${host} ${TOURNEY_NAMES[hashStr(`${season.year}|${host}|${week}`) % TOURNEY_NAMES.length]}`;
       const rounds = roundRobin(ev, r);
@@ -446,7 +529,7 @@ function drawSchedule(season, seed, prev) {
       });
       for (const n of ev) tCount[n]++;
     }
-    return out.flat();
+    return list.flatMap(x => x.teams);
   };
 
   // ---- weekends ----
@@ -483,7 +566,9 @@ function drawSchedule(season, seed, prev) {
 
   // ---- midweek ----
   const midWeeks = [];
-  for (let w = midStart; w <= REG - (midSkipLast ? 1 : 0); w++) midWeeks.push(w);
+  // With every team in a tournament each week, midweek sets wait for the
+  // first week after them.
+  for (let w = everyone ? Math.max(midStart, TW + 1) : midStart; w <= REG - (midSkipLast ? 1 : 0); w++) midWeeks.push(w);
   const freq = season.settings?.midweekFreq ?? 'half';
   const perSet = midweek === 'single' ? 1 : midweek === 'mostly-single' ? 1 + MOSTLY_SINGLE_SPLIT : 2;
   // Sets each team should play: every week, or a share of the weeks (about

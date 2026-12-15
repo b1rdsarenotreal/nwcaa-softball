@@ -97,6 +97,17 @@ here aren't ported there, or theirs here, unless the owner asks.
   school. Once-a-year hosts still swap every year (`keepSwaps`): those
   conferences' round robins are drawn with that in mind
   (`swapFriendlyRounds`), and a rare team may still go three weekends away.
+- Schedule (the owner's rules, Dec. 2026): every week before the first
+  conference weekend is a tournament week with every team in one
+  (`tourneyWeeks` 'conf', `tourneyShare` 'all': `everyoneEvents` in
+  `js/schedule.js`, Thursday-to-Sunday round robins of 5 or 6 with no
+  conference rivals, drawn around hosts spread over the map with few repeat
+  opponents); midweek sets start after them. From the first conference
+  weekend, a team without a conference series plays a non-conference
+  series (a single Thursday game for the odd team out). Conferences of
+  `confHomeAwayMax` (5) or fewer play each rival twice, a series at each
+  field. Settings still offer the older tournament choices; `tourneyVersion`
+  1 moved unstarted seasons on the old defaults to the new ones.
 - Regionals avoid first-round matchups between conference rivals
   (`avoidConferenceMatchups` in `js/postseason.js`, the owner's rule): after
   the serpentine, teams on one seed line trade regionals (lowest lines
