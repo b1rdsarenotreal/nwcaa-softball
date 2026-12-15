@@ -60,15 +60,16 @@ try:
         pg.click("#w-sim"); pg.wait_for_timeout(300)
         pg.screenshot(path=f"{OUT}/02-schedule.png", full_page=False)
         # open a game and simulate in the editor, then save
-        # Conference games: a bar of the conference's color across the top.
+        # Conference games (design D, NWCAA Volleyball's): the top strip filled
+        # with the conference's color, its name there, a record under each team.
         pg.click(".chip[data-week='10']"); pg.wait_for_selector(".game.conf-game")
         bd = pg.evaluate("""(() => { const g = document.querySelector('.game.conf-game'), cs = getComputedStyle(g);
           const probe = document.createElement('i'); probe.style.color = cs.getPropertyValue('--cc'); document.body.append(probe);
           const want = getComputedStyle(probe).color; probe.remove();
-          return { w: cs.borderTopWidth, t: cs.borderTopColor, want }; })()""")
-        assert bd["w"] == "5px" and bd["t"] == bd["want"], f"conference bar color: {bd}"
-        dh = pg.evaluate("[...document.querySelectorAll('.game.conf-game')].filter(g => g.querySelector('.sc-conf')?.title.startsWith('Big Ten')).map(g => [g.querySelector('.sc-status').textContent.trim().slice(-3), (g.querySelector('.sc-tag')?.textContent || '').includes('DH')])")
-        assert dh and all((day == "Sat") == isdh and day in ("Sat", "Sun") for day, isdh in dh), f"Big Ten: Saturday doubleheader, then Sunday: {dh}"
+          return { bg: getComputedStyle(g.querySelector('.sc-top')).backgroundColor, want, tag: g.querySelector('.sc-tag').textContent, rec: g.querySelectorAll('.sc-rec').length }; })()""")
+        assert bd["bg"] == bd["want"] and "CONFERENCE" in bd["tag"].upper() and bd["rec"] == 2, f"conference strip: {bd}"
+        dh = pg.evaluate("[...document.querySelectorAll('.game.conf-game.upcoming')].filter(g => g.querySelector('.sc-conf')?.title.startsWith('Big Ten')).map(g => [g.querySelector('.sc-status').textContent.trim(), (g.querySelector('.sc-tag')?.textContent || '').includes('DH')])")
+        assert dh and all((day == "SAT") == isdh and day in ("SAT", "SUN") for day, isdh in dh), f"Big Ten: Saturday doubleheader, then Sunday: {dh}"
         pg.goto(url + "#/schedule"); pg.click(".chip[data-week='2']"); pg.wait_for_timeout(200)
         order_js = "[...document.querySelectorAll('.game[data-game]')].map(e => e.dataset.game).join(',')"
         before = pg.evaluate(order_js)

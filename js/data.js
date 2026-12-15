@@ -15,10 +15,10 @@
 // job starts open (hire on the Coaches page): Louisville, Boston College, Villanova, Dayton, Colgate, Delaware, Florida Gulf Coast, Rice, Long Beach State, Loyola Marymount, San Jose State, Long Island, California Baptist, Delaware State, Wagner, Cincinnati.
 // Fields not named yet (set them on each team page): Villanova, Dayton, Colgate, Delaware, Rice, Long Island, California Baptist, Delaware State, Wagner, Cincinnati.
 
-import { DEFAULT_LOGOS } from './logo-import.js?v=20261214175700';
-import { foundingChanges, playsHere } from './founding.js?v=20261214175700';
+import { DEFAULT_LOGOS } from './logo-import.js?v=20261214234823';
+import { foundingChanges, playsHere } from './founding.js?v=20261214234823';
 // For the tests: the same module instance the app uses.
-export { setFounding } from './founding.js?v=20261214175700';
+export { setFounding } from './founding.js?v=20261214234823';
 
 export const START_YEAR = 2030;
 
