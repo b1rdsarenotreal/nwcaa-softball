@@ -67,6 +67,15 @@ here aren't ported there, or theirs here, unless the owner asks.
   (`openEventBracket`).
   Navy `--board`, gold `--optic`; Oswald, Saira Condensed, Inter.
 
+- Game cards (`gameCard` in `js/ui.js`, design D, the same as NWCAA
+  Volleyball's, the owner's ask, Dec. 2026): a conference game's top strip is
+  filled with the conference's color, its logo and "<Name> Conference" (and
+  the doubleheader or series tag); any other game's strip is plain with the
+  event; the status at the right (the day before the game). Square team
+  logos, the poll rank, and under each name the record (`recordLine`:
+  overall, then the conference record once conference play has begun); the
+  runs, then hits and errors under an R H E header.
+
 ## Owner's rules
 
 - Teams start in the owner's eight conferences (the NWCAA Dynasty alignment),
